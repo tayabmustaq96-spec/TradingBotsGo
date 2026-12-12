@@ -492,6 +492,8 @@ func main() {
 			os.Exit(backtestCmd(os.Args[2:]))
 		case "fetch":
 			os.Exit(fetchCmd(os.Args[2:]))
+		case "rag":
+			os.Exit(ragCmd(os.Args[2:]))
 		}
 	}
 
@@ -507,6 +509,9 @@ func main() {
 		log.Fatal("ADMIN_PIN and VIEWER_PIN must be different")
 	}
 	loadSettings()
+	if err := loadIndex(); err != nil {
+		logf("⚠️ RAG index unreadable, /ask disabled until fixed: %v", err)
+	}
 	day = newDayState()
 
 	if err := login(); err != nil {

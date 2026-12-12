@@ -47,7 +47,7 @@ type roleCtxKey struct{}
 func roleOf(r *http.Request) string { s, _ := r.Context().Value(roleCtxKey{}).(string); return s }
 
 // viewerAllowedPOST: the only POSTs a view-only session may make.
-var viewerAllowedPOST = map[string]bool{"/lock": true, "/ping": true}
+var viewerAllowedPOST = map[string]bool{"/lock": true, "/ping": true, "/ask": true}
 
 var (
 	sessMu       sync.Mutex
@@ -385,6 +385,7 @@ func newServer() http.Handler {
 	m.HandleFunc("POST /lock", lockHandler)
 	m.HandleFunc("POST /toggle_strategy", toggleStrategyHandler)
 	m.HandleFunc("POST /set_param", setParamHandler)
+	m.HandleFunc("POST /ask", askHandler)
 	m.HandleFunc("POST /start", action(func(*http.Request) {
 		botRunning = true
 		day.autoStarted = true

@@ -2,3 +2,5 @@
 bot_v2_settings.json
 niftyalgo
 *.csv
+rag_index.json
+rag_index.json.tmp

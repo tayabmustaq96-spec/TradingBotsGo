@@ -42,6 +42,7 @@ flowchart LR
 | `strategy.go` | indicators (EMA/TEMA, ATR, ADX), the three strategies, filters, entry/exit, trade management |
 | `web.go` | dashboard HTTP API, PIN sessions, admin/viewer roles |
 | `backtest.go` | CSV loader, simulator, report, parallel sweep, `fetch` command |
+| `rag.go` | news / filings ingest, chunking, Voyage embeddings, retrieval, Claude answers with citations |
 
 ### Design choices
 
@@ -113,6 +114,28 @@ log). CSV columns: `time,open,high,low,close[,volume,fut_close,fut_vwap]`.
 in NIFTY spot points and converted to option points with a fixed delta (0.5), because past
 option premiums aren't available. When a candle touches both the stop and a new high, the stop
 is assumed to hit first. Treat results as a way to compare settings, not as expected profit.
+
+## News & research RAG
+
+Ask questions over market news and your own filings or research reports, answered by Claude
+with citations. This is read-only: it never places orders or changes strategy settings.
+
+```bash
+# put PDFs-converted-to-text, filings, broker notes etc. in rag_docs/ (.txt / .md)
+./niftyalgo rag ingest                       # RSS feeds + rag_docs/ → chunk → embed → rag_index.json
+./niftyalgo rag ask "What did the RBI say about inflation this week?"
+```
+
+The dashboard exposes the same thing as `POST /ask` with `{"q": "..."}` (admin and viewer).
+
+- **Chunking:** ~800-char word-boundary chunks with ~100-char overlap; each chunk is keyed by
+  a hash of its source + text, so re-running ingest only embeds new chunks.
+- **Embeddings:** Voyage AI (`VOYAGE_MODEL`, default `voyage-3.5`), `document` vs `query` input types.
+- **Retrieval:** cosine similarity over the in-memory index, top 6 chunks.
+- **Answering:** `claude-opus-5-5` with the chunks passed as `search_result` blocks, so answers
+  cite their sources. Server-side refusal fallback is enabled.
+
+Needs `VOYAGE_API_KEY` and `ANTHROPIC_API_KEY` in `.env`; `RAG_FEEDS` overrides the default feeds.
 
 ## Tests
 
