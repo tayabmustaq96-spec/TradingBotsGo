@@ -1,8 +1,10 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestChunkText(t *testing.T) {
@@ -65,5 +67,35 @@ func TestIngestRetrieve(t *testing.T) {
 	}
 	if hits, _ := ragRetrieve("crude oil"); hits[0].Source != "b" {
 		t.Fatalf("crude top hit %s", hits[0].Source)
+	}
+}
+
+// A `rag ingest` from another process (cron, shell) must reach the running bot without a restart.
+func TestIndexReloadsWhenFileChanges(t *testing.T) {
+	t.Chdir(t.TempDir())
+	embedFn, ragIndex, ragLoadedMod = fakeEmbed, nil, time.Time{}
+	t.Cleanup(func() { embedFn, ragIndex, ragLoadedMod = voyageEmbed, nil, time.Time{} })
+
+	if _, err := ragIngest([]rawDoc{{source: "old", text: "earnings season"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := loadIndex(); err != nil {
+		t.Fatal(err)
+	}
+	// simulate the other process: same file, new content, newer mtime
+	os.WriteFile(ragIndexPath, []byte(`[{"id":"x","source":"new","text":"crude","vec":[0,0,0,1]}]`), 0o644)
+	future := time.Now().Add(time.Minute)
+	os.Chtimes(ragIndexPath, future, future)
+
+	hits, err := ragRetrieve("crude")
+	if err != nil || len(hits) != 1 || hits[0].Source != "new" {
+		t.Fatalf("not reloaded: %+v err=%v", hits, err)
+	}
+
+	os.WriteFile(ragIndexPath, []byte("{broken"), 0o644)
+	later := future.Add(time.Minute)
+	os.Chtimes(ragIndexPath, later, later)
+	if hits, err := ragRetrieve("crude"); err != nil || hits[0].Source != "new" {
+		t.Fatalf("broken file should keep old index: %+v err=%v", hits, err)
 	}
 }

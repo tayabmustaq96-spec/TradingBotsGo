@@ -66,6 +66,10 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px;text-align:left;bord
 <div class="k" style="margin-top:6px">OFF = no new entries from that setup. An open trade is still managed.</div></div>
 </div><div>
 <div class="card"><div class="t">Levels (break → retest → confirm)</div><table><thead><tr><th>Level</th><th>Price</th><th>Stage</th></tr></thead><tbody id="levels"><tr><td class="k" colspan="3">--</td></tr></tbody></table></div>
+<div class="card"><div class="t">Ask news &amp; research</div>
+<div style="display:flex;gap:6px"><input id="askq" maxlength="500" aria-label="Question about news and research" placeholder="e.g. Any news today that could move Nifty?" style="flex:1;background:#0a0f1a;border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:5px;font-family:inherit">
+<button class="btn b" id="askbtn" type="button">Ask</button></div>
+<div id="askout" aria-live="polite" style="margin-top:10px;white-space:pre-wrap;line-height:1.6"><span class="k">Answers come from ingested news and rag_docs/, with sources. Run <code>niftyalgo rag ingest</code> to refresh.</span></div></div>
 <div class="card"><div class="t">Live Logs</div><div class="logs" id="logs"></div></div>
 <div class="card"><div class="t">Trade History</div><table><thead><tr><th>Symbol</th><th>In</th><th>Out</th><th>Entry</th><th>Exit</th><th>Qty</th><th>PNL</th><th>Setup / Exit</th></tr></thead><tbody id="hist"></tbody></table></div>
 </div></div>
@@ -118,6 +122,15 @@ document.getElementById('hist').innerHTML=d.history.slice().reverse().map(t=>`<t
 drawSwitches(d.switches);drawParams(d.params);applyRole(d.role);
 }catch(err){}}
 refresh();setInterval(refresh,1500);
+async function ask(){const q=document.getElementById('askq').value.trim(),b=document.getElementById('askbtn'),o=document.getElementById('askout');
+if(!q)return;b.disabled=true;o.innerHTML='<span class="k">Thinking…</span>';
+try{const j=await post('/ask',{q:q});if(!j)return;
+if(!j.ok){o.innerHTML='<span class="neg">'+e(j.error)+'</span>';return}
+const src=(j.sources||[]).map(s=>/^https?:\/\//.test(s)?`<a href="${e(s)}" target="_blank" rel="noopener" style="color:var(--blue)">${e(s)}</a>`:e(s));
+o.innerHTML=e(j.answer)+(src.length?'<div class="sub">Sources</div>'+src.join('<br>'):'')}
+catch(err){o.innerHTML='<span class="neg">Request failed</span>'}finally{b.disabled=false}}
+document.getElementById('askbtn').onclick=ask;
+document.getElementById('askq').onkeydown=ev=>{if(ev.key==='Enter')ask()};
 </script>
 <script>
 (function(){

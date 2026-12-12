@@ -53,9 +53,10 @@ type Chunk struct {
 }
 
 var (
-	ragMu    sync.Mutex
-	ragIndex []Chunk
-	ragHTTP  = &http.Client{Timeout: 60 * time.Second}
+	ragMu        sync.Mutex
+	ragIndex     []Chunk
+	ragLoadedMod time.Time // mtime of rag_index.json when ragIndex was read
+	ragHTTP      = &http.Client{Timeout: 60 * time.Second}
 	// embedFn is swappable so tests run without the network.
 	embedFn = voyageEmbed
 )
@@ -215,8 +216,10 @@ func readDocsDir(dir string) ([]rawDoc, error) {
 	return docs, err
 }
 
+// loadIndex (re)reads rag_index.json when its mtime differs from the copy in memory,
+// so a `rag ingest` run from cron or the shell reaches the live bot without a restart.
 func loadIndex() error {
-	b, err := os.ReadFile(ragIndexPath)
+	st, err := os.Stat(ragIndexPath)
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -225,7 +228,19 @@ func loadIndex() error {
 	}
 	ragMu.Lock()
 	defer ragMu.Unlock()
-	return json.Unmarshal(b, &ragIndex)
+	if st.ModTime().Equal(ragLoadedMod) {
+		return nil
+	}
+	b, err := os.ReadFile(ragIndexPath)
+	if err != nil {
+		return err
+	}
+	var idx []Chunk
+	if err := json.Unmarshal(b, &idx); err != nil {
+		return err // keep serving the old index rather than an empty one
+	}
+	ragIndex, ragLoadedMod = idx, st.ModTime()
+	return nil
 }
 
 // ragIngest chunks every doc and embeds only chunks not already in the index.
@@ -278,6 +293,9 @@ func ragIngest(docs []rawDoc) (added int, err error) {
 }
 
 func ragRetrieve(question string) ([]Chunk, error) {
+	if err := loadIndex(); err != nil {
+		logf("⚠️ RAG index reload failed, using the copy in memory: %v", err)
+	}
 	q, err := embedFn([]string{question}, "query")
 	if err != nil {
 		return nil, err
