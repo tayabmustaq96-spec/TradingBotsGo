@@ -1,0 +1,140 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NIFTY v2 — Trend + ORB + S/R</title>
+<style>
+:root{--bg:#04070d;--card:#090e18;--border:#162030;--accent:#f0b429;--green:#2ecc71;--red:#e74c3c;--blue:#3b9eff;--text:#c8d8e8;--muted:#4a6070}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Consolas,monospace;background:var(--bg);color:var(--text);padding:20px;font-size:12px}
+h1{color:var(--accent);font-size:20px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+.pnl{font-size:26px;font-weight:700}.pos{color:var(--green)}.neg{color:var(--red)}
+.grid{display:grid;grid-template-columns:340px 1fr;gap:14px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:14px;margin-bottom:12px}
+.t{color:var(--accent);font-weight:700;text-transform:uppercase;font-size:11px;margin-bottom:10px}
+.r{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border)}
+.r:last-child{border:none}.k{color:var(--muted)}
+.btn{padding:7px 12px;border:none;border-radius:5px;cursor:pointer;font-weight:700;font-family:inherit;margin:3px}
+.g{background:var(--green)}.rd{background:var(--red);color:#fff}.y{background:var(--accent)}.d{background:#2a3a4a;color:var(--text)}.b{background:var(--blue);color:#fff}
+.logs{height:380px;overflow-y:auto;background:#020508;padding:8px;border-radius:6px;line-height:1.7}
+table{width:100%;border-collapse:collapse}th,td{padding:5px;text-align:left;border-bottom:1px solid var(--border)}th{color:var(--muted);font-size:10px}
+.phase{color:var(--blue);margin-top:4px}
+.sw{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)}
+.sw:last-child{border:none}
+.tg{position:relative;width:38px;height:20px;flex:none;margin-left:8px}
+.tg input{opacity:0;width:0;height:0}
+.tg span{position:absolute;inset:0;background:#2a3a4a;border-radius:20px;cursor:pointer;transition:.2s}
+.tg span:before{content:"";position:absolute;width:14px;height:14px;left:3px;top:3px;background:#c8d8e8;border-radius:50%;transition:.2s}
+.tg input:checked+span{background:var(--green)}
+.tg input:checked+span:before{transform:translateX(18px);background:#04070d}
+.tg input:disabled+span{opacity:.5}
+.num{width:70px;background:#0a0f1a;border:1px solid var(--border);color:var(--text);padding:4px 6px;border-radius:5px;font-family:inherit;text-align:right}
+.sub{color:var(--muted);font-size:10px;text-transform:uppercase;margin:8px 0 2px}
+.btn:disabled,input:disabled{opacity:.4;cursor:not-allowed}
+.ro{color:var(--accent);margin-bottom:8px;display:none}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+</style></head><body>
+<div class="top"><div><h1>NIFTY v2 · VWAP-EMA Trend + ORB + S/R Retest</h1><div class="phase" id="phase">--</div></div>
+<div style="text-align:right"><div id="pnl" class="pnl">₹0</div><div id="status">--</div></div></div>
+<div class="grid"><div>
+<div class="card"><div class="t">Market</div>
+<div class="r"><span class="k">NIFTY Spot</span><span id="spot">--</span></div>
+<div class="r"><span class="k">Feed</span><span id="feed">--</span></div>
+<div class="r"><span class="k">Futures / VWAP</span><span id="fut">--</span></div>
+<div class="r"><span class="k">EMA __EF__ / __ES__ (live)</span><span id="ema">--</span></div>
+<div class="r"><span class="k">Trend</span><span id="rel">--</span></div>
+<div class="r"><span class="k">ATR / ADX</span><span id="atr">--</span></div>
+<div class="r"><span class="k">Last candle volume</span><span id="vol">--</span></div>
+<div class="r"><span class="k">Max SL (pts)</span><span id="maxsl">--</span></div>
+<div class="r"><span class="k">Opening range</span><span id="or">--</span></div>
+<div class="r"><span class="k">Prev-day high / low</span><span id="pd">--</span></div>
+<div class="r"><span class="k">Last EMA crossover</span><span id="lc">--</span></div>
+<div class="r"><span class="k">Expiry</span><span id="exp">--</span></div>
+<div class="r"><span class="k">Trades · losses · in a row</span><span id="tr">--</span></div></div>
+<div class="card"><div class="t">Position</div><div id="pos">None</div></div>
+<div class="card"><div class="t">Controls</div>
+<div class="ro" id="ronote">👁 View-only access — controls are disabled</div>
+<form method="post" action="/start" style="display:inline"><button class="btn g">▶ Start</button></form>
+<form method="post" action="/stop" style="display:inline"><button class="btn rd">■ Stop</button></form>
+<form method="post" action="/manual_entry" style="display:inline" onsubmit="return confirm('Check live EMA + gap now and BUY immediately if met?')"><button class="btn b">⤵ Entry</button></form>
+<form method="post" action="/exit_now" style="display:inline"><button class="btn y">⏏ Exit Now</button></form>
+<form method="post" action="/toggle_mode" style="display:inline" onsubmit="return confirm('Switch PAPER / LIVE mode?')"><button class="btn d" id="mode">Mode</button></form>
+<form method="post" action="/reset_day" style="display:inline"><button class="btn d">↺ Reset Day</button></form>
+<form method="post" action="/lock" style="display:inline"><button class="btn d">🔒 Lock</button></form>
+<form method="post" action="/set_expiry" style="margin-top:10px;display:flex;gap:6px">
+<input name="expiry" placeholder="empty = auto, or e.g. 13OCT26" style="flex:1;background:#0a0f1a;border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:5px;font-family:inherit">
+<button class="btn y" type="submit">📅 Set Expiry</button></form></div>
+<div class="card"><div class="t">Strategies &amp; filters</div><div id="switches"><span class="k">--</span></div>
+<div class="sub">Thresholds</div><div id="params"></div>
+<div class="k" style="margin-top:6px">OFF = no new entries from that setup. An open trade is still managed.</div></div>
+</div><div>
+<div class="card"><div class="t">Levels (break → retest → confirm)</div><table><thead><tr><th>Level</th><th>Price</th><th>Stage</th></tr></thead><tbody id="levels"><tr><td class="k" colspan="3">--</td></tr></tbody></table></div>
+<div class="card"><div class="t">Live Logs</div><div class="logs" id="logs"></div></div>
+<div class="card"><div class="t">Trade History</div><table><thead><tr><th>Symbol</th><th>In</th><th>Out</th><th>Entry</th><th>Exit</th><th>Qty</th><th>PNL</th><th>Setup / Exit</th></tr></thead><tbody id="hist"></tbody></table></div>
+</div></div>
+<script>
+function e(s){return String(s==null?'--':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function f2(v){return v==null?'--':Number(v).toFixed(2)}
+let swBuilt=false,pmBuilt=false;const busy={};
+async function post(url,body){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+if(r.status===401||r.redirected){location.reload();return null}return r.json()}
+function drawSwitches(list){const box=document.getElementById('switches');
+if(!swBuilt){let h='',g='';list.forEach(s=>{if(s.group!==g){g=s.group;h+=`<div class="sub">${g==='strategy'?'Strategies':'Filters'}</div>`}
+h+=`<div class="sw"><span>${e(s.label)}</span><label class="tg"><input type="checkbox" data-k="${e(s.key)}"><span></span></label></div>`});box.innerHTML=h;
+box.querySelectorAll('input').forEach(i=>i.onchange=async()=>{const k=i.dataset.k,on=i.checked;busy[k]=true;i.disabled=true;
+try{const j=await post('/toggle_strategy',{key:k,on:on});if(j&&j.ok)i.checked=j.on;else i.checked=!on}catch(err){i.checked=!on}
+busy[k]=false;i.disabled=false});swBuilt=true}
+list.forEach(s=>{const i=box.querySelector(`input[data-k="${s.key}"]`);if(i&&!busy[s.key])i.checked=s.on})}
+function drawParams(list){const box=document.getElementById('params');
+if(!pmBuilt){box.innerHTML=list.map(p=>`<div class="sw"><span>${e(p.label)}</span><input class="num" type="number" data-k="${e(p.key)}" min="${p.min}" max="${p.max}" step="${p.step}"></div>`).join('');
+box.querySelectorAll('input').forEach(i=>{i.onfocus=()=>busy['p_'+i.dataset.k]=true;
+i.onchange=async()=>{const k=i.dataset.k;try{const j=await post('/set_param',{key:k,value:Number(i.value)});if(j&&j.ok)i.value=j.value}catch(err){}
+busy['p_'+k]=false;i.blur()};i.onblur=()=>setTimeout(()=>busy['p_'+i.dataset.k]=false,300)});pmBuilt=true}
+list.forEach(p=>{const i=box.querySelector(`input[data-k="${p.key}"]`);if(i&&!busy['p_'+p.key]&&document.activeElement!==i)i.value=p.value})}
+let roleDone=false;
+function applyRole(role){if(roleDone)return;roleDone=true;if(role==='admin')return;
+document.getElementById('ronote').style.display='block';
+document.querySelectorAll('form:not([action="/lock"]) button,form:not([action="/lock"]) input,#switches input,#params input').forEach(x=>x.disabled=true)}
+async function refresh(){try{const r=await fetch('/data');if(r.status===401){location.reload();return}const d=await r.json();
+const p=document.getElementById('pnl');p.textContent=(d.pnl>=0?'+':'')+'₹'+d.pnl.toFixed(0);p.className='pnl '+(d.pnl>=0?'pos':'neg');
+document.getElementById('status').innerHTML=(d.running?'<span class="pos">● RUNNING</span>':'<span class="k">● STOPPED</span>')+' | '+(d.paper?'<span style="color:var(--accent)">PAPER</span>':'<span class="neg">LIVE</span>')+' | '+(d.role==='admin'?'<span class="pos">ADMIN</span>':'<span class="k">VIEW ONLY</span>');
+document.getElementById('mode').textContent=d.paper?'Switch to LIVE':'Switch to PAPER';
+document.getElementById('phase').textContent=d.phase;
+document.getElementById('spot').textContent=f2(d.spot);
+const fd=document.getElementById('feed');if(d.spot_age==null){fd.textContent='--';fd.className='k'}else{fd.textContent=d.spot_age<10?'live ('+d.spot_age.toFixed(0)+'s)':'STALE ('+d.spot_age.toFixed(0)+'s)';fd.className=d.spot_age<10?'pos':'neg'}
+const fu=document.getElementById('fut');fu.textContent=f2(d.fut)+' / '+f2(d.vwap)+(d.fut&&d.vwap?(d.fut>d.vwap?' ▲ above':' ▼ below'):'');fu.className=d.fut&&d.vwap?(d.fut>d.vwap?'pos':'neg'):'';
+document.getElementById('ema').textContent=f2(d.ema_fast)+' / '+f2(d.ema_slow);
+const rel=document.getElementById('rel');rel.textContent=d.relation==='CE'?'__EF__ > __ES__ (CE)':d.relation==='PE'?'__EF__ < __ES__ (PE)':'--';rel.className=d.relation==='CE'?'pos':d.relation==='PE'?'neg':'';
+const at=document.getElementById('atr');at.textContent=f2(d.atr)+' / '+(d.adx==null?'--':d.adx.toFixed(0)+' (min '+d.adx_min+')');at.className=d.adx!=null&&d.adx>=d.adx_min?'pos':'k';
+const vo=document.getElementById('vol');vo.textContent=d.vol_ratio==null?'unknown':d.vol_ratio.toFixed(2)+'× median (need '+d.vol_mult+'×)';vo.className=d.vol_ratio!=null&&d.vol_ratio>=d.vol_mult?'pos':'k';
+document.getElementById('maxsl').textContent=d.max_sl==null?'--':d.max_sl;
+document.getElementById('or').textContent=d.or_high==null?'--':f2(d.or_low)+' – '+f2(d.or_high);
+document.getElementById('pd').textContent=d.pdh==null?'--':f2(d.pdh)+' / '+f2(d.pdl);
+document.getElementById('lc').textContent=d.last_cross||'--';
+document.getElementById('exp').textContent=d.expiry;
+document.getElementById('tr').textContent=d.trades_today+'/'+d.max_trades+' · '+d.losses+'/'+d.max_losses+' · '+d.consec+'/'+d.max_consec;
+const ps=d.position;let st='';if(ps){st=ps.trail_stop!=null?'<span class="pos">TRAIL (high − '+ps.trail_gap+'): locks +'+ps.trail_stop.toFixed(1)+'</span>':'<span class="k">Trail starts @ +'+d.be+' | TGT @ +'+d.tgt+'</span>'}
+document.getElementById('pos').innerHTML=ps?`<div class="r"><span class="k">${e(ps.side)} · ${e(ps.setup)}</span><span>${e(ps.symbol)}</span></div><div class="r"><span class="k">Entry / LTP</span><span>${f2(ps.entry)} / ${f2(ps.ltp)}</span></div><div class="r"><span class="k">High / best move</span><span>${f2(ps.peak)} / +${f2(ps.peak_move)}</span></div><div class="r"><span class="k">SL (spot)</span><span>${f2(ps.sl_spot)} (${f2(ps.sl_pts)} pts)</span></div>${ps.level!=null?`<div class="r"><span class="k">Level</span><span>${f2(ps.level)}</span></div>`:''}<div class="r"><span class="k">Status (${e(d.basis)})</span><span>${st}</span></div><div class="r"><span class="k">Qty</span><span>${ps.qty}</span></div><div class="r"><span class="k">MTM / ₹ backstop</span><span class="${(ps.mtm||0)>=0?'pos':'neg'}">₹${ps.mtm==null?'--':ps.mtm.toFixed(0)} / ₹${d.trade_sl}</span></div>${ps.exit_failed?'<div class="neg" style="margin-top:6px">⚠️ EXIT FAILED — press Exit Now or exit at broker</div>':''}<div class="k" style="margin-top:6px">${e(ps.reason)}</div>`:'<span class="k">None</span>';
+document.getElementById('levels').innerHTML=d.levels&&d.levels.length?d.levels.map(l=>`<tr><td>${e(l.name)}</td><td>${f2(l.level)}</td><td class="${/confirmed|traded/.test(l.stage)?'pos':/retest|broke/.test(l.stage)?'':'k'}">${e(l.stage)}</td></tr>`).join(''):'<tr><td class="k" colspan="3">No levels yet (OR forms at 9:30)</td></tr>';
+document.getElementById('logs').innerHTML=d.logs.slice().reverse().map(l=>`<div>${e(l)}</div>`).join('');
+document.getElementById('hist').innerHTML=d.history.slice().reverse().map(t=>`<tr><td>${e(t.symbol)}</td><td>${e(t.in)}</td><td>${e(t.out)}</td><td>${t.entry}</td><td>${t.exit}</td><td>${t.qty}</td><td class="${t.pnl>=0?'pos':'neg'}">₹${t.pnl.toFixed(0)}</td><td>${e(t.type)}</td></tr>`).join('');
+drawSwitches(d.switches);drawParams(d.params);applyRole(d.role);
+}catch(err){}}
+refresh();setInterval(refresh,1500);
+</script>
+<script>
+(function(){
+  var IDLE_MS=__IDLE_MS__, last=Date.now(), lastPing=Date.now();
+  function act(){
+    last=Date.now();
+    if(last-lastPing>10000){
+      lastPing=last;
+      fetch('/ping',{method:'POST'}).then(function(r){if(r.status===401||r.redirected)location.replace('/?idle=1')}).catch(function(){});
+    }
+  }
+  ['mousemove','mousedown','keydown','scroll','wheel','touchstart','touchmove','click'].forEach(function(ev){
+    window.addEventListener(ev,act,{passive:true,capture:true});
+  });
+  function check(){if(Date.now()-last>=IDLE_MS)location.replace('/?idle=1')}
+  setInterval(check,5000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)check()});
+})();
+</script>
+</body></html>

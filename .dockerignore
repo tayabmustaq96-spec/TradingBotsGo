@@ -1,0 +1,6 @@
+.git
+.github
+.env
+*.csv
+niftyalgo
+bot_v2_settings.json
