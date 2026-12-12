@@ -1,4 +1,4 @@
-# TradingBotsGo
+# TradingBotsGoV1
 
 [![CI](https://github.com/tayabmustaq96-spec/TradingBotsGo/actions/workflows/ci.yml/badge.svg)](https://github.com/tayabmustaq96-spec/TradingBotsGo/actions/workflows/ci.yml)
 ![Go](https://img.shields.io/badge/go-1.27-00ADD8?logo=go)
