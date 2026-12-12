@@ -451,15 +451,15 @@ func askHandler(w http.ResponseWriter, r *http.Request) {
 	q, _ := reqBody(r)["q"].(string)
 	q = strings.TrimSpace(q)
 	if q == "" || len(q) > 500 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "q must be 1–500 chars"})
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "Please type a question (up to 500 characters)."})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
 	ans, src, err := ragAsk(ctx, q)
 	if err != nil {
-		logf("❌ /ask: %v", err)
-		writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": err.Error()})
+		logf("❌ /ask: %v", err) // full detail for the admin in Live Logs; users get a plain message
+		writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": "Research isn't available right now. Please try again shortly."})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "answer": ans, "sources": src})
