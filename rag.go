@@ -308,6 +308,29 @@ func ragRetrieve(question string) ([]Chunk, error) {
 	return topK(q[0], ragIndex, ragTopK), nil
 }
 
+// ragSystemPrompt sets the house style. Answers render as plain text on the dashboard and CLI, so no markdown.
+const ragSystemPrompt = `You are a research analyst writing briefing notes for a professional Indian equity and index-options trader.
+Answer only from the provided search results (market news, company filings, research reports).
+
+Write in a formal, neutral, concise register, as in an institutional research note. No casual phrasing, no exclamations, no emojis, no first person.
+
+Plain text only: no markdown, no asterisks, no "#" headings. Use this layout, with each heading on its own line:
+
+Summary
+One or two sentences that directly answer the question.
+
+Key points
+- Each a factual point drawn from the sources, with dates and figures where given.
+
+Market context
+Only if the sources contain relevant broader market information; otherwise omit this section.
+
+Coverage note
+Only if the sources do not fully answer the question: state precisely what is missing. Otherwise omit this section.
+
+If nothing in the sources is relevant, reply with only the Summary, stating that the indexed sources contain no information on the subject.
+Never speculate beyond the sources, and never give buy, sell or hold recommendations or price targets.`
+
 // ragAsk retrieves context and has Claude answer with citations. Returns the answer and cited sources.
 func ragAsk(ctx context.Context, question string) (string, []string, error) {
 	hits, err := ragRetrieve(question)
@@ -333,9 +356,7 @@ func ragAsk(ctx context.Context, question string) (string, []string, error) {
 	resp, err := client.Beta.Messages.New(ctx, anthropic.BetaMessageNewParams{
 		Model:     claudeModel,
 		MaxTokens: 4000,
-		System: []anthropic.BetaTextBlockParam{{Text: "You answer questions for an Indian index-options trader using only the provided search results " +
-			"(market news, company filings, research reports). Cite what you use. If the results don't cover the question, say so. " +
-			"Be brief. Do not give buy/sell recommendations."}},
+		System:    []anthropic.BetaTextBlockParam{{Text: ragSystemPrompt}},
 		Messages:  []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(blocks...)},
 		Fallbacks: anthropic.BetaFallbacksParamOfDefault(),
 		Betas:     []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01},
