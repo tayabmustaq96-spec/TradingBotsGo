@@ -34,9 +34,53 @@ var (
 	jwtToken  string // includes the "Bearer " prefix
 	feedToken string
 	httpc     = &http.Client{Timeout: 10 * time.Second}
+	authMu    sync.RWMutex // guards jwtToken/feedToken: re-login swaps them while other goroutines read
+
+	loginMu      sync.Mutex
+	lastLoginTry time.Time
+	lastLoginOK  bool
 )
 
+func auth() (jwt, feed string) {
+	authMu.RLock()
+	defer authMu.RUnlock()
+	return jwtToken, feedToken
+}
+
+// tokenRejected: Angel's session expires daily; AG8001/2/3 = invalid/expired/missing token.
+func tokenRejected(out map[string]any, code int) bool {
+	return code == 401 || code == 403 || strings.HasPrefix(str(out["errorcode"]), "AG800")
+}
+
+// relogin gets a fresh session, at most once a minute; callers racing on the
+// same expiry all reuse that one result.
+func relogin() bool {
+	loginMu.Lock()
+	defer loginMu.Unlock()
+	if time.Since(lastLoginTry) < time.Minute {
+		return lastLoginOK
+	}
+	lastLoginTry = time.Now()
+	err := login()
+	lastLoginOK = err == nil
+	if err != nil {
+		logf("❌ Re-login failed: %v", err)
+	} else {
+		logf("🔑 Session expired — logged in again")
+	}
+	return lastLoginOK
+}
+
 func apiCall(method, path string, body any) (map[string]any, int, error) {
+	out, code, err := apiCallOnce(method, path, body)
+	// A rejected token means the request was not executed, so one retry is safe (orders too).
+	if path != pathLogin && tokenRejected(out, code) && relogin() {
+		return apiCallOnce(method, path, body)
+	}
+	return out, code, err
+}
+
+func apiCallOnce(method, path string, body any) (map[string]any, int, error) {
 	var rd *bytes.Reader
 	if body != nil {
 		b, _ := json.Marshal(body)
@@ -48,8 +92,8 @@ func apiCall(method, path string, body any) (map[string]any, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	if jwtToken != "" {
-		req.Header.Set("Authorization", jwtToken)
+	if jwt, _ := auth(); jwt != "" {
+		req.Header.Set("Authorization", jwt)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
@@ -120,8 +164,10 @@ func login() error {
 	if data == nil || str(data["jwtToken"]) == "" {
 		return fmt.Errorf("%v", out)
 	}
+	authMu.Lock()
 	jwtToken = "Bearer " + str(data["jwtToken"])
 	feedToken = str(data["feedToken"])
+	authMu.Unlock()
 	return nil
 }
 
@@ -548,15 +594,19 @@ func closeWS() {
 }
 
 func runWS() {
+	jwt, feed := auth()
 	h := http.Header{}
-	h.Set("Authorization", jwtToken)
+	h.Set("Authorization", jwt)
 	h.Set("x-api-key", apiKey)
 	h.Set("x-client-code", clientID)
-	h.Set("x-feed-token", feedToken)
+	h.Set("x-feed-token", feed)
 	c, _, err := websocket.DefaultDialer.Dial(wsURL, h)
 	if err != nil {
 		logf("⚠️ WebSocket error: %v", err)
 		logf("⚠️ WebSocket closed")
+		if errors.Is(err, websocket.ErrBadHandshake) {
+			relogin() // expired session; the watchdog's next reconnect uses the new tokens
+		}
 		return
 	}
 	wsMu.Lock()
