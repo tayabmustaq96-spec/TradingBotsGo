@@ -122,6 +122,11 @@ func TestPinRoles(t *testing.T) {
 	if r.StatusCode != 403 || !switchOn["TREND"] {
 		t.Fatalf("viewer strategy toggle gave %d", r.StatusCode)
 	}
+	// /ask is read-only, so viewers reach the handler (400 = validation ran, not a 403 or redirect)
+	r, _ = viewer.Post(srv.URL+"/ask", "application/json", strings.NewReader(`{"q":""}`))
+	if r.StatusCode != 400 {
+		t.Fatalf("viewer /ask gave %d", r.StatusCode)
+	}
 
 	admin, _ := login(adminPIN)
 	if code, r := role(admin); code != 200 || r != roleAdmin {
